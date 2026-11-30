@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # HGS labels for the synthetic test suites: SCVRP (symmetric) and ACVRP (asymmetric).
-# Writes tours_<PROBLEM>_hgs.npy / lengths_<PROBLEM>_hgs.npy next to each instance.
+# Writes tours_<PROBLEM>_hgs.npy / lengths_<PROBLEM>_hgs.npy next to the input arrays.
+# Repairs the saved CVRP labels after solving.
 # usage: bash scripts/hgs_solver_test.sh [suite]     suite = all | svrp | avrp
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,6 +42,11 @@ if [[ "$SUITE" == all || "$SUITE" == svrp ]]; then
         --data_dir "$DATA_DIR" \
         --save_solution \
         --max_threads "$MAX_THREADS"
+      "$PYTHON" -u ./data_factory/repair_cvrp_tours.py \
+        --tours "$DATA_DIR/tours_CVRP_hgs.npy" \
+        --lengths "$DATA_DIR/lengths_CVRP_hgs.npy" \
+        --demands "$DATA_DIR/demands.npy" \
+        --nodes "$DATA_DIR/nodes.npy"
     done
   done
 fi
@@ -62,6 +68,11 @@ if [[ "$SUITE" == all || "$SUITE" == avrp ]]; then
         --data_dir "$DATA_DIR" \
         --save_solution \
         --max_threads "$MAX_THREADS"
+      "$PYTHON" -u ./data_factory/repair_cvrp_tours.py \
+        --tours "$DATA_DIR/tours_CVRP_hgs.npy" \
+        --lengths "$DATA_DIR/lengths_CVRP_hgs.npy" \
+        --demands "$DATA_DIR/demands.npy" \
+        --edges "$DATA_DIR/edges.npy"
     done
   done
 fi
