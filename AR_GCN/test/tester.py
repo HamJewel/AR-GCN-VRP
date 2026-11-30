@@ -5,9 +5,10 @@ from AR_GCN.utils import min_max_clamp, get_curr_knn, get_curr_demand, get_lengt
 
 
 class Tester:
-    def __init__(self, args, model):
+    def __init__(self, args, model, *, progress_stream=None):
         self.args = args
         self.model = model
+        self.progress_stream = progress_stream
         self.device = f'cuda:{args.cuda_id}'
         self._rollout_batch = eval(f'self._rollout_{args.problem}')
 
@@ -120,7 +121,7 @@ class Tester:
     def test(self, data_loader, n_rollout):
         all_pred_lens, all_opt_lens, all_opt_gaps, all_times = [], [], [], []
 
-        for bid, batch in tqdm(enumerate(data_loader), desc='Testing'):
+        for batch in tqdm(data_loader, desc='Testing', file=self.progress_stream, disable=None):
             opt_lens = batch['lengths'].to(self.device)
             start_time = time()
             pred_lens, pred_tours = self._rollout_batch(batch, n_rollout)

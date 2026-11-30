@@ -59,7 +59,8 @@ state_dict = torch.load(args.ckpt_path, weights_only=True, map_location='cpu')
 model.load_state_dict(state_dict)
 model.eval()
 set_seed(args.seed)
-tester = Tester(args, model)
+# Keep progress on the original stderr before redirecting text output to the log.
+tester = Tester(args, model, progress_stream=sys.stderr)
 
 os.makedirs(args.output_dir, exist_ok=True)
 sys.stderr = sys.stdout = Logger(f'{args.output_dir}/logs_test.txt', 'w' if args.rewrite else 'a')

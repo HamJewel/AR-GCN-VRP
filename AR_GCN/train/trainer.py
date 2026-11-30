@@ -7,13 +7,14 @@ from AR_GCN.utils import min_max_clamp, get_curr_knn, get_curr_demand
 
 
 class Trainer:
-    def __init__(self, args, model, optimizer, scheduler, writer):
+    def __init__(self, args, model, optimizer, scheduler, writer, *, progress_stream=None):
         self.args = args
         self.model = model
         self.device = f'cuda:{args.cuda_id}'
         self.optimizer = optimizer
         self.scheduler = scheduler
         self.writer = writer
+        self.progress_stream = progress_stream
         self.global_steps = 0
         self._process_batch = eval(f'self._step_{args.problem}')
 
@@ -97,7 +98,7 @@ class Trainer:
     def train(self, data_loader):
         save_steps = max(1, len(data_loader) // 10)
         for epoch in range(1, self.args.n_epoch + 1):
-            for batch in tqdm(data_loader, desc=f'Training [Epoch-{epoch}]'):
+            for batch in tqdm(data_loader, desc=f'Training [Epoch-{epoch}]', file=self.progress_stream, disable=None):
                 self.global_steps += 1
                 results = self._process_batch(batch)
                 results = {k: np.mean(v).item() for k, v in results.items()}

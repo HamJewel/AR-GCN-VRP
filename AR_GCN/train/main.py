@@ -58,8 +58,10 @@ model = eval(f'{args.problem}_Net')(args).cuda(args.cuda_id)
 optimizer = Adam(params=model.parameters(), lr=args.learning_rate)
 scheduler = CosineAnnealingLR(optimizer, T_max=total_steps, eta_min=0.)
 
+# Keep progress on the original stderr before redirecting text output to the log.
+progress_stream = sys.stderr
 sys.stderr = sys.stdout = Logger(join(args.save_dir, 'logs_train.txt'), 'w' if args.rewrite else 'a')
 pprint(vars(args))
 model.train()
-trainer = Trainer(args, model, optimizer, scheduler, writer)
+trainer = Trainer(args, model, optimizer, scheduler, writer, progress_stream=progress_stream)
 trainer.train(data_loader)
