@@ -4,4 +4,6 @@ numpy>=1.23,<2
 scipy>=1.9
 tqdm>=4.64
 tensorboard>=2.11
-hygese>=0.1.0
+huggingface_hub>=0.24
+# HGS label generation on Linux.
+hygese>=0.1.0; sys_platform == 'linux'

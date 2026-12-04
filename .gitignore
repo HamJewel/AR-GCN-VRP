@@ -2,6 +2,8 @@ __pycache__/
 *.py[cod]
 output/test/
 data_factory/output/
+/dataset/
 dataset_generated/
 tf-logs/
 .idea/
+.local/

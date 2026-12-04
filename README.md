@@ -1,129 +1,113 @@
 # AR-GCN
 
-This is the official repository for **Revisiting Autoregressive GCNs for Vehicle Routing Problems** ([NeurIPS 2026 Poster](https://neurips.cc/virtual/2026/loc/sydney/poster/152174)).
+[![Hugging Face Papers](https://huggingface.co/datasets/huggingface/badges/resolve/main/paper-page-md.svg)](https://huggingface.co/papers/2612.02972) [![Dataset on Hugging Face](https://huggingface.co/datasets/huggingface/badges/resolve/main/dataset-on-hf-md.svg)](https://huggingface.co/datasets/HamJewel/AR-GCN-VRP)
 
-## Installation
+Official implementation of **Revisiting Autoregressive GCNs for Vehicle Routing Problems**. AR-GCN uses a graph convolutional network to select the next node in symmetric and asymmetric routing problems. [arXiv](https://arxiv.org/abs/2612.02972) · [NeurIPS 2026 Poster](https://neurips.cc/virtual/2026/loc/sydney/poster/152174)
 
-Use Linux, Python 3.10 or later, and PyTorch with NVIDIA CUDA support. From the repository root:
+## Quickstart
 
-```bash
-pip install -r requirements.txt
+Use Python 3.10–3.12 on Linux or Windows and an NVIDIA GPU. Install a CUDA-enabled PyTorch build using the [PyTorch installation selector](https://pytorch.org/get-started/locally/), then run these commands from the repository root in Bash or PowerShell:
+
+```console
+python -m pip install -r requirements.txt
+python -c "import torch; assert torch.cuda.is_available(), 'CUDA is unavailable'"
+python data_factory/download_dataset.py --subset quickstart
 ```
 
-## Data Generation
+The quickstart downloads four Uniform-100 files for a small training and evaluation run. Evaluate two STSP instances with the included checkpoint on GPU `0`:
 
-`dataset/` already contains the released synthetic test sets, the TSPLIB/CVRPLIB sets and their labels, so evaluation runs out of the box. The scripts below regenerate that data, or produce training sets in the same format.
-
-Synthetic test sets, written under `$DATASET_ROOT` (default `./dataset_generated`):
-
-```bash
-bash scripts/generator_SVRP_test.sh   # uniform / clustered / explosion / implosion, n = 100 ... 10000
-bash scripts/generator_AVRP_test.sh   # TMAT distance matrices, n = 50 ... 1000
+```console
+python -u AR_GCN/test/main.py --data_dirs dataset/SVRP_test/uniform/100 --data_sizes 2 --batch_sizes 1 --n_rollouts 8 --threads 0 --cuda_id 0 --output_dir output/test/quickstart --ckpt_path output/train/STSP-128-6-50-3-mean/ckpts/epoch-3.pth --cfg_path output/train/STSP-128-6-50-3-mean/configs.json
 ```
 
-Every generator call takes the same `--distribution` flag: `uniform`, `clustered`, `explosion` and `implosion` write node coordinates as `nodes.npy`, while `tmat` writes a distance matrix as `edges.npy`.
+## Download the dataset
 
-Training sets, written to `dataset/SVRP_train/` and `dataset/AVRP_train/` (200k instances of 100 nodes):
+The [Hugging Face dataset](https://huggingface.co/datasets/HamJewel/AR-GCN-VRP) provides the original NumPy arrays and benchmark files, plus Parquet for row-based access. The full raw download is about 9.12 GB. It includes CVRPLIB Sets X and XL and excludes Set XXL, perturbation sets, and TMAT-50 training data.
 
-```bash
-bash scripts/generator_SVRP_train.sh
-bash scripts/generator_AVRP_train.sh
+| Goal | Method |
+| --- | --- |
+| Run this project's training or evaluation code | [Project downloader](#install-data-for-the-pipeline) |
+| Fetch an original file or folder | [Hugging Face CLI](#download-raw-files-with-the-hugging-face-cli) |
+| Read instances in Python | [Hugging Face Datasets](#read-instances-in-python) |
+
+### Install data for the pipeline
+
+If you only need the data, install `huggingface_hub` with `python -m pip install -U huggingface_hub`. From the repository root, run `python data_factory/download_dataset.py` for the full release. To download specific subsets, use `--include`:
+
+```console
+python data_factory/download_dataset.py --include SVRP_test/uniform/100 --include ATSPLIB
 ```
 
-### Solver labels
+The downloader maps `raw/<path>` to `dataset/<path>`, verifies file sizes and SHA-256 checksums, and reuses verified files when rerun.
 
-The training presets use LKH labels. Each run generates labels for one problem:
+- Repeat `--include` with dataset-relative file or folder paths to select subsets.
+- Use `--dataset-root` to change the destination and `--revision` to pin a Hub commit.
+- Use `--verify-only` to check local files against the published manifest. Use `--overwrite` to replace a local file that fails verification.
 
-```bash
-PROBLEM=TSP bash scripts/lkh_solver_train.sh              # ATSP
-bash scripts/lkh_solver_train.sh                          # ACVRP (default)
-SYMMETRIC=1 PROBLEM=TSP bash scripts/lkh_solver_train.sh  # STSP
-SYMMETRIC=1 bash scripts/lkh_solver_train.sh              # SCVRP
+### Download raw files with the Hugging Face CLI
+
+With a current `huggingface_hub` installation, use `hf download` to fetch a file or folder:
+
+```console
+hf download HamJewel/AR-GCN-VRP raw/SVRP_test/uniform/100/nodes.npy --type dataset --local-dir .local/hf-dataset
+hf download HamJewel/AR-GCN-VRP --type dataset --include "raw/SVRP_test/uniform/100/*" --local-dir .local/hf-dataset
 ```
 
-The test-label scripts work with the generated sets in `./dataset_generated` by default:
+Use `--include "raw/**"` for all original files. The CLI preserves the `raw/` prefix, so set the pipeline's dataset root to `.local/hf-dataset/raw` for these downloads.
 
-```bash
-bash scripts/lkh_solver_test.sh svrp  # STSP and SCVRP
-bash scripts/lkh_solver_test.sh avrp  # ATSP and ACVRP
-bash scripts/hgs_solver_test.sh all  # SCVRP and ACVRP
+### Read instances in Python
+
+Install `datasets` with `python -m pip install datasets`. The configurations are `symmetric` (default), `asymmetric`, `stsplib`, `atsplib`, and `scvrplib`. Use streaming to read the asymmetric training split without downloading the entire split first.
+
+```python
+from datasets import load_dataset
+
+test = load_dataset("HamJewel/AR-GCN-VRP", split="test")
+train = load_dataset("HamJewel/AR-GCN-VRP", "asymmetric", split="train", streaming=True)
 ```
 
-Set `DATASET_ROOT=dataset` to write labels into the released test sets. Both test-label scripts accept `all`, `svrp`, or `avrp`. For LKH, `PROBLEM=TSP` or `PROBLEM=CVRP` limits a run to one problem type. For CVRP, set `VEHICLES` to specify the count passed to LKH. The default is `ceil(total demand / vehicle capacity)` for each instance. Capacity repair can add routes after solving.
-
-The scripts save `tours_<PROBLEM>_<solver>.npy` and `lengths_<PROBLEM>_<solver>.npy` alongside the input data, with `<solver>` set to `lkh` or `hgs`. Direct calls to the Python solvers save labels with `--save_solution`.
-
-### CVRP capacity repair
-
-The HGS test script and the LKH training and test scripts call the standalone repair tool after a successful CVRP solve. It preserves customer order and existing route breaks, adding a depot return before serving a customer whose demand would exceed the remaining vehicle capacity. When repairs are needed, it replaces the original tour and length files at the same paths. It recomputes lengths for changed tours using the original Euclidean coordinates (SCVRP) or directed distances (ACVRP).
-
-The report gives the number and share of tours that needed repair, the mean saved length before and after, and the absolute and percentage change. Invalid customer sequences or demands that exceed full vehicle capacity cause the repair to stop before replacing either file.
-
-To repair existing labels, pass their paths directly:
-
-```bash
-python data_factory/repair_cvrp_tours.py \
-  --tours path/to/tours_CVRP_hgs.npy --lengths path/to/lengths_CVRP_hgs.npy \
-  --demands path/to/demands.npy --edges path/to/edges.npy
-```
-
-For SCVRP, pass `--nodes path/to/nodes.npy` in place of `--edges`. Each CVRP tour has shape `(N + 1, 2)` for `N` customers. The first row is `[0, 0]` for the depot. The remaining rows pair each customer ID with a `0` or `1` flag that marks whether the vehicle returns to the depot after that customer. The first column of `demands.npy` stores the vehicle capacity for each instance.
-
-### Solver setup
-
-Set `PYTHON` to choose the interpreter used by the shell scripts. The scripts list their supported overrides near the top of each file. HGS uses `SCALE=10000` by default because `hygese` can abort when the scaled distances exceed `1e5`.
-
-`lkh_solver*.sh` run the prebuilt Linux binary `data_factory/LKH-3.0.13/LKH`, so they need Linux. If that binary does not run on your machine, first check that it is executable (`chmod +x data_factory/LKH-3.0.13/LKH`); if it still fails, rebuild it from source following `data_factory/LKH-3.0.13/README.txt`:
-
-```bash
-cd data_factory/LKH-3.0.13
-make                        # produces ./LKH
-./LKH pr2392.par            # sanity check, solves a 2392-node instance and writes ./route
-rm -f route
-```
-
-`make` needs a C compiler such as `gcc`; run `make clean` before rebuilding after you edit `SRC/Makefile` (for example to switch to the three-level tour tree). The rebuilt `LKH` replaces the shipped binary in place, and `lkh_solver.py` picks it up through `--lkh_file`, which defaults to that path.
+For mirror access, run `export HF_ENDPOINT=https://hf-mirror.com` in Bash or `$env:HF_ENDPOINT = 'https://hf-mirror.com'` in PowerShell before downloading or starting Python.
 
 ## Evaluation
 
+The Bash presets use `SVRP_test` and `AVRP_test` for synthetic benchmarks, and `STSPLIB`, `ATSPLIB`, `SCVRPLIB/X`, and `SCVRPLIB/XL` for library benchmarks. Download the relevant directories before running a suite.
+
 ```bash
-bash scripts/test.sh 0 small STSP-128-6-50-3-mean 16  # Try 16 Uniform-100 instances
+bash scripts/test.sh 0 small STSP-128-6-50-3-mean 16  # 16 Uniform-100 instances
 bash scripts/test.sh 0 synthetic                     # All synthetic benchmarks
-bash scripts/test.sh 0 lib                           # STSPLIB, ATSPLIB, and CVRPLIB X/XL
+bash scripts/test.sh 0 lib                           # TSPLIB and CVRPLIB X/XL
 ```
 
-`0` is the GPU index. For synthetic tests, the optional fourth argument limits the number of instances. The synthetic presets use LKH reference lengths for STSP and ATSP, and HGS reference lengths for SCVRP and ACVRP. Checkpoints are read from `output/train/` (override with `CKPT_ROOT=...`), logs are written to `output/test/` (`OUTPUT_DIR=...`).
+Arguments are GPU index, suite, model, synthetic instance limit, and dataset root. The default dataset root is `dataset`. Use `CKPT_ROOT` and `OUTPUT_DIR` to override `output/train/` and `output/test/`. Synthetic TSP presets use LKH reference lengths, and synthetic CVRP presets use HGS reference lengths.
 
 ## Training
 
-The presets use Uniform-100 or TMAT-100 instances with LKH labels; see [Data Generation](#data-generation) for producing them. Then choose one command:
+Download `SVRP_train` for symmetric presets and `AVRP_train` for asymmetric presets. Both use 100-node instances and LKH labels. Run one preset or all six in Bash:
 
 ```bash
-bash scripts/train.sh 0 STSP-128-6-50-3-mean dataset output/retrain  # One preset
-bash scripts/train.sh 0 all dataset output/retrain                   # All six presets
+bash scripts/train.sh 0 STSP-128-6-50-3-mean dataset output/retrain
+bash scripts/train.sh 0 all dataset output/retrain
 ```
 
-Preset names follow `problem-hidden_dim-layers-k-epochs-aggregation`. To select another preset, use its directory name under `output/train/`. New checkpoints go to `output/retrain/`.
+Preset names follow `problem-hidden_dim-layers-k-epochs-aggregation`. Use [`scripts/train.sh`](scripts/train.sh) to see the available presets and parameter overrides.
 
-## Custom Training
-
-For example, train a symmetric TSP model with hidden dimension 256, six encoder layers, KNN with `k=50`, mean aggregation, and five epochs:
+For a small training run, use the data from [Quickstart](#quickstart) and train on two STSP instances for one epoch. The example uses Bash line continuations. In PowerShell, put the command on one line and omit the trailing backslashes.
 
 ```bash
 python -u AR_GCN/train/main.py \
-  --problem TSP --symmetric \
-  --d_model 256 --n_encoders 6 --max_k 50 --aggregation mean \
-  --n_epoch 5 --batch_size 100 --learning_rate 5e-4 \
-  --baseline lkh --data_dir dataset/SVRP_train/uniform/100 \
-  --data_size 200000 --cuda_id 0 \
-  --output_dir output/retrain --save_name STSP-256-6-50-5-mean
+  --problem TSP --symmetric --d_model 16 --n_encoders 1 --max_k 8 \
+  --n_epoch 1 --batch_size 2 --data_dir dataset/SVRP_train/uniform/100 \
+  --data_size 2 --threads 0 --cuda_id 0 \
+  --output_dir output/retrain --save_name quickstart-stsp --log_steps 1
 ```
 
-Change the flags to set the model and training parameters. `--data_size` sets the number of labeled instances, and `--save_name` sets the run directory name.
+The run writes `output/retrain/quickstart-stsp/ckpts/epoch-1.pth`. Run `python AR_GCN/train/main.py --help` for model and training options.
+
+## Data generation
+
+The Hub release includes the labels used by the training and evaluation presets. See [Data generation and solver labels](docs/data-generation.md) to regenerate datasets, run LKH or HGS, or repair CVRP tours.
 
 ## Citation
-
-We hope this repository is helpful for your work. We would be delighted if you give this repository a star and cite our paper:
 
 ```bibtex
 @inproceedings{AR-GCN,
